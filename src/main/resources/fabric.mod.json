@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "dropstackbutone",
+  "version": "${version}",
+  "name": "DropStackButOne",
+  "description": "Bouton 4 de la souris sur un objet : depose tout le stack sauf un exemplaire",
+  "authors": ["Maitre"],
+  "environment": "client",
+  "entrypoints": {
+    "client": ["com.silverfog.dropstackbutone.DropStackButOneClient"]
+  },
+  "mixins": ["dropstackbutone.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.16.9",
+    "minecraft": "1.21.1",
+    "fabric-api": "*"
+  }
+}

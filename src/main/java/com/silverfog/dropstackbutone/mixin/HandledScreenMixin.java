@@ -13,6 +13,9 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Mixin(HandledScreen.class)
 public abstract class HandledScreenMixin<T extends ScreenHandler> {
 
@@ -52,13 +55,49 @@ public abstract class HandledScreenMixin<T extends ScreenHandler> {
 
 		int syncId = this.handler.syncId;
 		int slotId = this.focusedSlot.id;
+		Slot sourceSlot = this.focusedSlot;
+
+		// Slots appartenant a un conteneur ouvert (coffre, shulker box, etc.), donc
+		// tout ce qui n'est PAS l'inventaire du joueur lui-meme
+		List<Slot> containerSlots = new ArrayList<>();
+		for (Slot s : this.handler.slots) {
+			if (s == sourceSlot) continue;
+			if (s.inventory == client.player.getInventory()) continue;
+			containerSlots.add(s);
+		}
 
 		// 1. Ramasse tout le stack sur le curseur (clic gauche)
 		client.interactionManager.clickSlot(syncId, slotId, 0, SlotActionType.PICKUP, client.player);
-		// 2. Repose 1 exemplaire dans le slot (clic droit)
+		// 2. Repose 1 exemplaire dans le slot d'origine (clic droit)
 		client.interactionManager.clickSlot(syncId, slotId, 1, SlotActionType.PICKUP, client.player);
-		// 3. Jette le reste du curseur en cliquant hors inventaire
-		client.interactionManager.clickSlot(syncId, -999, 0, SlotActionType.PICKUP, client.player);
+
+		if (!containerSlots.isEmpty()) {
+			// 3a. Si un conteneur est ouvert : fusionne d'abord avec des piles existantes du meme objet
+			for (Slot s : containerSlots) {
+				ItemStack cursor = this.handler.getCursorStack();
+				if (cursor.isEmpty()) break;
+				ItemStack slotStack = s.getStack();
+				if (!slotStack.isEmpty()
+						&& ItemStack.areItemsAndComponentsEqual(slotStack, cursor)
+						&& slotStack.getCount() < s.getMaxItemCount(slotStack)
+						&& s.canInsert(cursor)) {
+					client.interactionManager.clickSlot(syncId, s.id, 0, SlotActionType.PICKUP, client.player);
+				}
+			}
+			// 3b. Puis les slots vides du conteneur
+			for (Slot s : containerSlots) {
+				ItemStack cursor = this.handler.getCursorStack();
+				if (cursor.isEmpty()) break;
+				if (s.getStack().isEmpty() && s.canInsert(cursor)) {
+					client.interactionManager.clickSlot(syncId, s.id, 0, SlotActionType.PICKUP, client.player);
+				}
+			}
+		}
+
+		// 4. S'il reste quelque chose sur le curseur (pas de conteneur ouvert, ou plein), on le jette au sol
+		if (!this.handler.getCursorStack().isEmpty()) {
+			client.interactionManager.clickSlot(syncId, -999, 0, SlotActionType.PICKUP, client.player);
+		}
 
 		cir.setReturnValue(true);
 	}
